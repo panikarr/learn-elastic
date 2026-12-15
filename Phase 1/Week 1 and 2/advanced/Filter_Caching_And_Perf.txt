@@ -24,6 +24,10 @@
             NOT cached on first use. Only after repeated use
                 observed: entry created on the 5th use, first hit on the 6th
             term filter on a keyword is never cached (Lucene treats it as cheap)
+                Why: the policy (UsageTrackingQueryCachingPolicy) skips queries that are cheap to evaluate.
+                A term just reads one postings list, as fast as a cached bitset, so caching saves nothing.
+                A range walks a points tree / doc values, which costs more, so it is cached.
+                (reason from Lucene knowledge, behaviour verified in the practical below; a terms filter with many values untested)
             Stats count clause lookups, not searches (2 filter clauses = 2 lookups per search)
             Size example: bitset for a 30,000 doc segment = 4,904 bytes
 

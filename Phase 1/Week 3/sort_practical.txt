@@ -164,3 +164,41 @@ POST marks/_search
   }
 }
 
+
+//DEFAULT MODE when "mode" is not set on an array field
+//   order asc  -> min
+//   order desc -> max
+//Verified with "asc" and no mode: 401 [80,85,75,78] is sorted by 75 and 403 [100,90] by 90.
+//The value actually used is shown in the "sort" array of each hit.
+//So 401 comes before 403 even though 403 holds the highest attempt (100).
+POST marks/_search
+{
+  "_source": {
+    "includes": ["name", "attempts"]
+  },
+  "sort": [
+    {
+      "attempts": {
+        "order": "asc"
+      }
+    }
+  ],
+  "query": {
+    "bool": {
+      "filter": [
+        {
+          "term": {
+            "subject.raw": "maths"
+          }
+        }
+      ],
+      "must": [
+        {
+          "match": {
+            "name": "Renjith"
+          }
+        }
+      ]
+    }
+  }
+}
