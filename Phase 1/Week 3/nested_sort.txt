@@ -137,3 +137,20 @@ So action movies come first automatically
 It matters only when set to "_first" or to a custom value (e.g. 0, used as the sort value for such movies).
 (from ES docs; the "_first" variant is not run yet)
 ====================================================
+
+//Why the nested query and the nested sort filter should usually match
+=======================================================================
+Query = which parents are in the results. Sort filter = which of that parent's nested docs feed the sort value.
+They are independent: the sort filter does NOT limit which parents match, and the query does NOT limit which nested
+docs the sort looks at. If you leave the filter out, the sort looks at ALL nested docs of the parent.
+
+Example on the movies index above (worked out by hand, not run yet):
+  query: nested match ratings.comment "action"   -> only Gladiator matches (via its 4.5 "action" review)
+  sort:  ratings.score, order asc, mode min
+
+  no filter in the sort      -> min over all 3 reviews (4.5, 4.1, 4.2) = 4.1  (the "idk" review, unrelated to why it matched)
+  filter genre = action      -> only the action review counts           = 4.5
+
+So without a matching filter you can rank a movie by a review that is not the one you searched for.
+//TODO (predict first, then verify): run both and check the sort values in the response.
+=======================================================================

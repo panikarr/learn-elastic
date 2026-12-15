@@ -136,6 +136,30 @@ why "amazing thriller movie. I have never seen such a thriller before." scored l
                × how rare those words are
                ÷ how long the field is
     As the sentence becomes chatty, score decreases.
+
+    Inner score = 1.0 (range "must" clause) + BM25 for "thriller". From the result above:
+        "amazing thriller thriller movie"  tf=2, field length 4   -> 1.677  (best of 202)
+        "great thriller movie"             tf=1, field length 3   -> 1.549
+        "amazing thriller movie"           tf=1, field length 3   -> 1.549
+        "amazing thriller movie. I have never seen such a thriller before."
+                                           tf=2, field length 11  -> 1.454
+    So the last one has the HIGHER tf but is still lower: the length penalty (11 tokens vs 3-4) outweighs the extra
+    occurrence. Short field + repeated term wins; long field with the same term count loses.
+
+What score_mode does here: a parent can have several matching nested docs, each with its own score (see inner_hits
+below). score_mode only decides how those scores are combined into the parent's _score:
+    max -> best single review     sum -> add all matching reviews     avg (default) -> average
+    min -> weakest matching one   none -> nested part contributes 0
+With the data above, 202 beats 201 under every mode (its inner scores 1.677 and 1.549 are higher than 201's 1.549
+and 1.454), so no mode flips the order here. To see a flip you need a movie with many mediocre matches, which sum
+rewards and max does not.
+//TODO (predict first, then verify): rerun with sum / avg / min, then add a doc with 3 reviews "great thriller movie"
+//(ratings 6, 7, 8) and check where it lands under max vs sum.
+
+What inner_hits gives you that a normal hit does not: the normal hit is only the parent doc. inner_hits lists the
+nested docs that matched inside each parent, each with its own _source, its own _score and "_nested.offset" (its
+position in the array, 0-based). That is how you can tell WHICH review matched and how well, and it is where the
+parent score under "max" comes from (the top inner hit's _score = the parent's _score).
 ***************************************************************************************************************
 
 {
