@@ -133,4 +133,7 @@ POST movies/_search
 If a movie has at least one ratings.genre = action, it gets a real sort value (e.g., 4.5)
 If not, it gets “missing” → pushed to the end (_last) //"missing": "_first", if you want to push it to first
 So action movies come first automatically
+"missing" defaults to _last for both asc and desc, so "missing": "_last" changes nothing, it only makes the default explicit.
+It matters only when set to "_first" or to a custom value (e.g. 0, used as the sort value for such movies).
+(from ES docs; the "_first" variant is not run yet)
 ====================================================
