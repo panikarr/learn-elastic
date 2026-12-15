@@ -8,31 +8,31 @@ A senior-engineer-grade learning plan covering search fundamentals, aggregations
 
 The "Week N" labels below are **topic units**, not calendar weeks. At 1 hour a day, one calendar week gives 7 hours, so most units take 1–2 calendar weeks.
 
-Assumptions: hours are my estimates for reading plus hands-on practice, only for **work not yet done** (✅ items are excluded). The schedule starts on 6 Nov 2026 and counts every day, weekends included. Running-project hours are folded into the Phase 4–6 rows.
+Assumptions: hours are my estimates for reading plus hands-on practice, only for **work not yet done** (✅ items are excluded). The schedule starts on 6 Nov 2026 and counts every day, weekends included. On 15 Dec 2026, after a break, every date from Phase 1 revision onward moved 32 days later. Running-project hours are folded into the Phase 4–6 rows.
 
 | Unit | Hours | Cumulative hours | Calendar week | Done by |
 |---|---|---|---|---|
-| Phase 1 revision (note 4 fixes, redo practicals) | 5 | 5 | 1 | 16 Nov 2026 |
-| Wk 5–6 remaining (phrase vs term, explain, profile…) | 10 | 15 | 3 | 26 Nov 2026 |
-| Wk 7–8 Multi-field ranking & boosting | 14 | 29 | 5 | 10 Dec 2026 |
-| Wk 9–10 Advanced ranking control | 14 | 43 | 7 | 24 Dec 2026 |
-| Phase 2.5 Lucene & distributed internals | 14 | 57 | 9 | 07 Jan 2027 |
-| Wk 11 Core aggregations | 7 | 64 | 10 | 14 Jan 2027 |
-| Wk 12 Nested aggregations | 7 | 71 | 11 | 21 Jan 2027 |
-| Wk 13 Pipeline aggregations | 5 | 76 | 11 | 21 Jan 2027 |
-| Wk 14 Indexing & ingest (+4h project) | 12 | 88 | 13 | 04 Feb 2027 |
-| Wk 15 Templates & mapping evolution (+3h project) | 10 | 98 | 14 | 11 Feb 2027 |
-| Wk 16 Performance internals (+3h project) | 13 | 111 | 16 | 25 Feb 2027 |
-| Wk 17 Vector search fundamentals | 7 | 118 | 17 | 04 Mar 2027 |
-| Wk 18 kNN queries | 6 | 124 | 18 | 11 Mar 2027 |
-| Wk 19 Hybrid search (+5h project) | 13 | 137 | 20 | 25 Mar 2027 |
-| Wk 20 Operations | 8 | 145 | 21 | 01 Apr 2027 |
-| Wk 21 Reliability | 8 | 153 | 22 | 08 Apr 2027 |
-| Wk 22 Capstone (+10h project) | 25 | 178 | 26 | 06 May 2027 |
+| Phase 1 revision (note 4 fixes, redo practicals) | 5 | 5 | 1 | 18 Dec 2026 |
+| Wk 5–6 remaining (phrase vs term, explain, profile…) | 10 | 15 | 3 | 28 Dec 2026 |
+| Wk 7–8 Multi-field ranking & boosting | 14 | 29 | 5 | 11 Jan 2027 |
+| Wk 9–10 Advanced ranking control | 14 | 43 | 7 | 25 Jan 2027 |
+| Phase 2.5 Lucene & distributed internals | 14 | 57 | 9 | 08 Feb 2027 |
+| Wk 11 Core aggregations | 7 | 64 | 10 | 15 Feb 2027 |
+| Wk 12 Nested aggregations | 7 | 71 | 11 | 22 Feb 2027 |
+| Wk 13 Pipeline aggregations | 5 | 76 | 11 | 22 Feb 2027 |
+| Wk 14 Indexing & ingest (+4h project) | 12 | 88 | 13 | 08 Mar 2027 |
+| Wk 15 Templates & mapping evolution (+3h project) | 10 | 98 | 14 | 15 Mar 2027 |
+| Wk 16 Performance internals (+3h project) | 13 | 111 | 16 | 29 Mar 2027 |
+| Wk 17 Vector search fundamentals | 7 | 118 | 17 | 05 Apr 2027 |
+| Wk 18 kNN queries | 6 | 124 | 18 | 12 Apr 2027 |
+| Wk 19 Hybrid search (+5h project) | 13 | 137 | 20 | 26 Apr 2027 |
+| Wk 20 Operations | 8 | 145 | 21 | 03 May 2027 |
+| Wk 21 Reliability | 8 | 153 | 22 | 10 May 2027 |
+| Wk 22 Capstone (+10h project) | 25 | 178 | 26 | 07 Jun 2027 |
 
-**Total remaining: about 178 hours, or 26 calendar weeks (about 6 months), finishing around 6 May 2027.**
+**Total remaining: about 178 hours, or 26 calendar weeks (about 6 months), finishing around 7 Jun 2027.**
 
-Milestones: scoring and ranking (Phase 2) done by 24 Dec 2026, internals by 7 Jan 2027, aggregations by 21 Jan 2027, indexing and architecture by 25 Feb 2027, vector search by 25 Mar 2027.
+Milestones: scoring and ranking (Phase 2) done by 25 Jan 2027, internals by 8 Feb 2027, aggregations by 22 Feb 2027, indexing and architecture by 29 Mar 2027, vector search by 26 Apr 2027.
 
 Adjust the Hours column when you finish a unit and the dates are easy to recompute (cumulative hours ÷ 7, rounded up).
 

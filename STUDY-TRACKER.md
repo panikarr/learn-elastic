@@ -1,6 +1,6 @@
 # Study Tracker (1 hour/day)
 
-Revision of everything up to **term saturation** runs 6–16 Nov 2026 (re-planned on 13 Nov after the plan slipped). New learning starts 17 Nov 2026 with the rest of Week 5–6 (scoring fundamentals).
+Revision of everything up to **term saturation** runs 6 Nov–18 Dec 2026 (re-planned on 13 Nov and again on 15 Dec after a break). New learning starts 19 Dec 2026 with the rest of Week 5–6 (scoring fundamentals). Dates are targets, not deadlines: if you miss days, shift everything after them.
 The roadmap lives in [README.md](README.md). This file is the daily plan and the log.
 
 ---
@@ -37,7 +37,7 @@ A topic is done only when all of these are true:
 
 ---
 
-## Block 1: revision (6–16 Nov 2026, re-planned 13 Nov)
+## Block 1: revision (6 Nov–18 Dec 2026, re-planned 13 Nov and 15 Dec)
 
 Method: close your notes and write the answer from memory first, then open the notes to check. Re-run the practical queries cold.
 
@@ -46,31 +46,31 @@ Method: close your notes and write the answer from memory first, then open the n
 | R1 | Fri 6 Nov | Document model and mapping: text vs keyword, arrays vs nested, multi-fields, dynamic mapping risks | note 1–4 | Redo the task mappings from note 4 from memory. Spot the errors yourself, since we found 3 in note 4. |
 | R2 | Sat 7 Nov | Analyzers, tokenizers, filters, index vs query time | advanced/Tokenizers_*, TokenFilters_*, Analyzers_Practical, Index_Vs_Query_Analyzers | `_analyze` on emails, IDs, hyphenated words. Predict the tokens first. |
 | R3 | Sun 8 Nov | Multi-fields, bool query, query vs filter context, filter caching | Multi-Fields*, Bool, Filter_Caching_And_Perf | Write a bool query with must, filter, should and must_not from memory. |
-| R4 | Fri 13 Nov | Nested: why, false positives, filter pitfalls | why_nested, nested_facts, nested_filter_pitfalls | Reproduce the object-vs-nested false positive. |
-| R5 | Sat 14 Nov | Nested scoring, sorting, inner_hits | nested_scoring*, nested_sort, sort*, multiple_nested_practical | Predict `score_mode` effects, then verify. |
-| R6 | Sun 15 Nov | TF and IDF | term_frequency, idf | Hand-compute IDF for a 5-doc index, then compare with `_explain`. |
-| R7 | Mon 16 Nov | BM25, field length normalization, term saturation. **Weekly review.** | BM25, BM25_calculations | Redo one score from the BM25 challenge by hand. |
+| R4 | Tue 15 Dec | Nested: why, false positives, filter pitfalls | why_nested, nested_facts, nested_filter_pitfalls | Reproduce the object-vs-nested false positive. |
+| R5 | Wed 16 Dec | Nested scoring, sorting, inner_hits | nested_scoring*, nested_sort, sort*, multiple_nested_practical | Predict `score_mode` effects, then verify. |
+| R6 | Thu 17 Dec | TF and IDF | term_frequency, idf | Hand-compute IDF for a 5-doc index, then compare with `_explain`. |
+| R7 | Fri 18 Dec | BM25, field length normalization, term saturation. **Weekly review.** | BM25, BM25_calculations | Redo one score from the BM25 challenge by hand. |
 
 ---
 
-## Block 2: Week 5–6 remaining, scoring fundamentals (17–26 Nov 2026)
+## Block 2: Week 5–6 remaining, scoring fundamentals (19–28 Dec 2026)
 
 Save practicals in `Phase 2/Week 5 and 6/` using the same naming style as `BM25.txt`.
 
 | Day | Date | Topic | Key question to answer | Hands-on |
 |---|---|---|---|---|
-| S1 | Tue 17 Nov | Phrase vs term scoring | Why does `match_phrase` score differently from `match`? What are positions and slop? | Same 5 docs, compare `match`, `match_phrase`, and slop 1 and 2. |
-| S2 | Wed 18 Nov | Why exact matches rank higher, why long docs rank lower | How do norms and length normalization produce this? | Same term in a 3-word and a 60-word field. Read `_explain`. Try `b` set to 0 vs 0.75. |
-| S3 | Thu 19 Nov | How bool queries affect scoring | Which clauses add to score and which don't? What does `minimum_should_match` change? | Predict the sum of two `should` clauses, then check. Move one clause to `filter` and compare. Optional 10 min: repeat the `cache_lab` must vs filter cache-stats test (see the "still to verify" list in `Filter_Caching_And_Perf.txt`). |
-| S4 | Fri 20 Nov | How filters affect scoring; `match_all` scoring; score = 0 scenarios | Why is the `match_all` score 1.0? When can a hit have score 0? | `match_all`, `constant_score`, filter-only bool, `boost` of 0. |
-| S5 | Sat 21 Nov | Shard-level scoring differences | Why can the same doc score differently with 3 shards than with 1? | Small index with 3 shards, then `search_type=dfs_query_then_fetch` and compare. |
-| S6 | Sun 22 Nov | Explain API deep dive | Can you rebuild the number from the tree by hand? | `_explain` on 2 docs, reproduce both scores in a spreadsheet or on paper. |
-| S7 | Mon 23 Nov | Profile API. **Weekly review.** | What does profile tell you about cost, and what does it not tell you about scoring? | `profile: true` on a bool query. Find the slowest clause. |
-| S8 | Tue 24 Nov | Dark corners 1: identical scores, ranking instability | Why do ties reorder between requests? | Index docs with identical text, run the same query repeatedly, test with replicas. |
-| S9 | Wed 25 Nov | Dark corners 2: pagination score drift, why results reorder | How do you make paging stable? | Page through ties with `from/size`, then add a tiebreaker sort, then `preference`. |
-| S10 | Thu 26 Nov | Challenge | Can you predict a full ranking before running it? | 6 docs, 3 queries. Write predicted order and scores first. Verify and tick README items. |
+| S1 | Sat 19 Dec | Phrase vs term scoring | Why does `match_phrase` score differently from `match`? What are positions and slop? | Same 5 docs, compare `match`, `match_phrase`, and slop 1 and 2. |
+| S2 | Sun 20 Dec | Why exact matches rank higher, why long docs rank lower | How do norms and length normalization produce this? | Same term in a 3-word and a 60-word field. Read `_explain`. Try `b` set to 0 vs 0.75. |
+| S3 | Mon 21 Dec | How bool queries affect scoring | Which clauses add to score and which don't? What does `minimum_should_match` change? | Predict the sum of two `should` clauses, then check. Move one clause to `filter` and compare. Optional 10 min: repeat the `cache_lab` must vs filter cache-stats test (see the "still to verify" list in `Filter_Caching_And_Perf.txt`). |
+| S4 | Tue 22 Dec | How filters affect scoring; `match_all` scoring; score = 0 scenarios | Why is the `match_all` score 1.0? When can a hit have score 0? | `match_all`, `constant_score`, filter-only bool, `boost` of 0. |
+| S5 | Wed 23 Dec | Shard-level scoring differences | Why can the same doc score differently with 3 shards than with 1? | Small index with 3 shards, then `search_type=dfs_query_then_fetch` and compare. |
+| S6 | Thu 24 Dec | Explain API deep dive | Can you rebuild the number from the tree by hand? | `_explain` on 2 docs, reproduce both scores in a spreadsheet or on paper. |
+| S7 | Fri 25 Dec | Profile API. **Weekly review.** | What does profile tell you about cost, and what does it not tell you about scoring? | `profile: true` on a bool query. Find the slowest clause. |
+| S8 | Sat 26 Dec | Dark corners 1: identical scores, ranking instability | Why do ties reorder between requests? | Index docs with identical text, run the same query repeatedly, test with replicas. |
+| S9 | Sun 27 Dec | Dark corners 2: pagination score drift, why results reorder | How do you make paging stable? | Page through ties with `from/size`, then add a tiebreaker sort, then `preference`. |
+| S10 | Mon 28 Dec | Challenge | Can you predict a full ranking before running it? | 6 docs, 3 queries. Write predicted order and scores first. Verify and tick README items. |
 
-After S10, Week 7–8 (multi-field ranking and boosting) starts on 27 Nov. I'll write that block when we get there.
+After S10, Week 7–8 (multi-field ranking and boosting) starts on 29 Dec. I'll write that block when we get there.
 
 ---
 
@@ -83,20 +83,20 @@ Status: `✅` done, `½` partial, `❌` skipped. Recall is right answers out of 
 | R1 | 6 Nov | ✅ | Yes: practical file written, queries run | n/a | Yes | Meets all "Done means" checks (README Week 1 already ticked) |
 | R2 | 7 Nov | ✅ (finished 9 Nov, synonym extension 10 Nov) | Tokenizers and analyzers practicals done, incl. log_store task; synonym vs synonym_graph practical added to TokenFilters_Practical.txt | | Yes | Pattern tokenizer `+` (split vs extract mode), char_filter order, stemmer turns happy into happi, tokenizer must keep accented letters (`\p{L}`) before `asciifolding` can fold them. 10 Nov: query-time synonyms via `search_analyzer`; flat `synonym` vs `synonym_graph` differ only by `positionLength`, which tells ES that `ny` covers the same span as `new york`; `operator: and` is needed to expose the flat problem (default `or` hides it); a query on a missing field returns 0 hits and no error |
 | R3 | 8 Nov | ✅ (finished 13 Nov) | Filter caching run in Kibana (`cache_lab`), practical added to `Filter_Caching_And_Perf.txt` | | Partly: expected caching after ~2 uses, it was 5 | Filter cache = node query cache. Cached only after 5 uses. `term` filters never cached. Stats count clause lookups, not searches. A refresh adding a segment doesn't invalidate old entries |
-| R4 | 13 Nov | | | | | |
-| R5 | 14 Nov | | | | | |
-| R6 | 15 Nov | | | | | |
-| R7 | 16 Nov | | | | | |
-| S1 | 17 Nov | | | | | |
-| S2 | 18 Nov | | | | | |
-| S3 | 19 Nov | | | | | |
-| S4 | 20 Nov | | | | | |
-| S5 | 21 Nov | | | | | |
-| S6 | 22 Nov | | | | | |
-| S7 | 23 Nov | | | | | |
-| S8 | 24 Nov | | | | | |
-| S9 | 25 Nov | | | | | |
-| S10 | 26 Nov | | | | | |
+| R4 | 15 Dec | | | | | |
+| R5 | 16 Dec | | | | | |
+| R6 | 17 Dec | | | | | |
+| R7 | 18 Dec | | | | | |
+| S1 | 19 Dec | | | | | |
+| S2 | 20 Dec | | | | | |
+| S3 | 21 Dec | | | | | |
+| S4 | 22 Dec | | | | | |
+| S5 | 23 Dec | | | | | |
+| S6 | 24 Dec | | | | | |
+| S7 | 25 Dec | | | | | |
+| S8 | 26 Dec | | | | | |
+| S9 | 27 Dec | | | | | |
+| S10 | 28 Dec | | | | | |
 
 ## Question bank
 
