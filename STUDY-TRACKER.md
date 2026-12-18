@@ -86,7 +86,7 @@ Status: `✅` done, `½` partial, `❌` skipped. Recall is right answers out of 
 | R4 | 15 Dec | ✅ (notes only) | No: read the notes, skipped the hands-on | R3 re-ask: 2/3 (Q1 ½, Q2 ✅, Q3 ½) | None made | Nested notes re-read. R4 spot-the-errors fixes in `nested_facts.txt` not applied |
 | R5 | 15 Dec | ✅ (partly) | Yes, mostly (from the Dev Tools console): `score_mode: sum` run, nested sort on `movies` (min, max, with/without `missing`, nested filter), default sort mode on arrays (`marks`). Not seen in the console: `avg`/`min` runs, the extra doc to flip max vs sum, `"missing": "_first"` | 1.5/3 (Q1 ½, Q2 ❌, Q3 ✅) | None made | Default sort mode on arrays: `asc` uses min, `desc` uses max. `missing` defaults to `_last`. Inner score = 1.0 range + BM25. Long review with tf=2 scores lower than short one with tf=1. Nested query picks parents, sort filter picks which nested docs feed the sort value |
 | R6 | 17 Dec | ✅ (finished 18 Dec) | Partly: revised TF/IDF/BM25 notes, skipped the `idf_lab` run. Reused the hand-computed `idf_test` challenge | R5 re-ask: 2.5/3 (Q1 ✅, Q2 ½, Q3 ✅) | None made | Saturation and length penalty are clearest with the `idf_test` numbers: doubling tf barely helps when the field is longer. Rarity (idf) decided the ranking |
-| R7 | 18 Dec | ✅ (weekly review not done) | Reused the `idf_test` hand-computation. No new run | 1.5/3 (Q1 ½, Q2 ✅, Q3 ❌) | Partly: direction right (higher tf raises the score), size wrong | Slips in my own calc: 2 x (1.2+1) = 4.4 not 3.4; denominator is tf + k x (length factor), not tf x (k + ...); dl/avgdl = 7/5. b = 0 switches off length normalisation (both comparisons change). idf for the term using in `challenge/BM25_calculations.txt` uses n=4, should be n=0 (no effect on scores since tf=0). Formula is hard to recall: use rarity x saturating tf x length penalty |
+| R7 | 18 Dec | ✅ (weekly review done 18 Dec: 3/5) | Reused the `idf_test` hand-computation. No new run | 1.5/3 (Q1 ½, Q2 ✅, Q3 ❌) | Partly: direction right (higher tf raises the score), size wrong | Slips in my own calc: 2 x (1.2+1) = 4.4 not 3.4; denominator is tf + k x (length factor), not tf x (k + ...); dl/avgdl = 7/5. b = 0 switches off length normalisation (both comparisons change). idf for the term using in `challenge/BM25_calculations.txt` uses n=4, should be n=0 (no effect on scores since tf=0). Formula is hard to recall: use rarity x saturating tf x length penalty |
 | S1 | 19 Dec | | | | | |
 | S2 | 20 Dec | | | | | |
 | S3 | 21 Dec | | | | | |
@@ -119,3 +119,14 @@ Add the 3 questions you write each day here, with the answer you gave. Re-ask th
 | R7 (18 Dec) | If doc 4 had chatgpt twice in `idf_test`, would its contribution roughly double? Why? | It increases (computed 1.17). | ½ (about 1.48 vs 1.11, +34%: saturation and the longer field; calc slips: 2(1.2+1) is 4.4, denominator is tf + k x length factor) |
 | R7 (18 Dec) | Which query term adds nothing to any doc's score, and why? | using. | ✅ (tf = 0 in every doc) |
 | R7 (18 Dec) | What does b = 0 change, in the elastic doc 3 vs 4 and learning doc 1 vs 3 comparisons? | Did not understand the question. | ❌ (length normalisation off: elastic docs tie, doc 3 beats doc 1 on learning) |
+
+## Carry-over (missed in weekly reviews)
+
+Fold these into the next block's recall slots.
+
+| From | Missed | What to remember |
+|---|---|---|
+| Review 1 (18 Dec) | Which synonym filter at search time vs index time | `synonym_graph` at search time (keeps multi-word synonyms as a graph via position length), flat `synonym` at index time. Search-time lists also change without a reindex |
+| Review 1 (18 Dec) | Which segments never get cached (repeat miss, also ½ in R3) | Segments under 10k docs or under 3% of the shard. A segment needs both |
+| Review 1 (18 Dec) | Why `happy` still matches after stemming | The same analyzer runs on the query at search time, so the query also becomes `happi` |
+| R7 (18 Dec) | BM25 formula shape | tf + k x (1 - b + b x dl/avgdl) in the denominator, tf x (k+1) in the numerator, times idf |
