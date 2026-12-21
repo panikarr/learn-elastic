@@ -1,0 +1,99 @@
+🧠 Key Question
+    When does a doc match a "match_phrase" query, and how do the analyzer, stemming and stop words change that?
+
+        Example query text: "learn search"
+            doc: "learn the search"
+
+
+The idea in one line
+====================
+    match_phrase = analyze the query -> tokens with positions -> a doc matches if its tokens have the SAME SPACING.
+
+    (Positions come from the analyzer, see ../index_options/index_options.txt.)
+
+
+Steps
+=====
+    1. The query text goes through the field's analyzer. Every query token gets a position (0, 1, 2 ...).
+    2. The doc text was analyzed the same way when it was indexed, so every doc token has a position too.
+    3. A doc matches when all query tokens are in the doc, in order, with the same spacing between them
+       (spacing = difference between positions, not the absolute position).
+
+        query "elastic search"   ->  elastic 0, search 1       spacing: search is 1 after elastic
+        doc   "run elastic search" -> run 0, elastic 1, search 2   elastic 1 -> search 2 = 1 after   -> match
+        doc   "Search elastic"     -> search 0, elastic 1          search is BEFORE elastic          -> no match
+
+
+The analyzer decides the tokens
+===============================
+    standard analyzer:   standard tokenizer + lowercase.  No stemming, no stop words.
+    english analyzer:    standard tokenizer, possessive stemmer, lowercase, STOP filter, STEMMER.
+
+    So the same text gives different tokens, and phrase matching follows the tokens, not the original words:
+
+        text: "Running elastic search fast"
+            standard:   running 0, elastic 1, search 2, fast 3
+            english:    run 0, elastic 1, search 2, fast 3      -> "running" becomes "run" ("elastic" may also be shortened)
+
+    Both sides use the same analyzer:
+        doc  "Running ..."  on the english field -> run
+        query "run ..."     on the english field -> run     -> match
+        the same on the standard field          -> "running" is not "run"  -> no match
+
+    The stem can look odd (a word that does not exist). It does not matter, both sides get the same stem.
+    To see the real tokens:   POST <index>/_analyze { "field": "<field>", "text": "..." }
+
+
+Stop words and gaps
+===================
+    The stop filter removes the word, but the POSITION COUNTER ALREADY MOVED. The removed word leaves an empty seat.
+
+        doc   "learn the search"   -> learn 0, [the = empty seat at 1], search 2
+        query "learn search"       -> learn 0, search 1           (nothing was removed, no empty seat)
+        query "learn the search"   -> learn 0, [the removed], search 2    (the query keeps the same empty seat)
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (query d):  "the analyzer removes stop words and the query uses the same analyzer,
+    so why is there no match for 'learn search'?"
+
+    Both sides use the same analyzer, but the doc had the word "the" and the query did NOT.
+    Removing a word does not close the gap. So:
+        doc:    learn 0 . search 2      (gap at 1)
+        query:  learn 0 . search 1      (no gap)
+    A phrase needs search exactly 1 after learn. The doc has it 2 after. -> no match (it would need slop 1).
+
+    Trick: write the position numbers under each token, then compare the spacing. Never compare the words.
+    ***********************************************************************************************************
+
+    Consequence: the stop word itself does not matter, only that there is one at that place.
+        "learn the search", "learn a search", "learn of search" all become: learn 0, search 2   -> all match the doc.
+
+
+Stemming and scoring (edge case)
+================================
+    Stemming makes the match wider ("running" and "run" match), but it also makes terms LESS RARE.
+        standard field: "run" is in 1 doc   -> high idf
+        english field:  "run" is in 3 docs (run, running, running) -> lower idf
+    So the same phrase can score LOWER on the stemmed field even though it matches more docs.
+
+
+Other behaviours (from ES docs, not run here)
+=============================================
+    - query with one term only behaves like a normal match for that term
+    - a query whose tokens are all removed (only stop words) returns nothing by default (zero_terms_query: none)
+    - the analyzer used for the query can be overridden: "analyzer": "..." in the query, or a search_analyzer in the mapping
+    - if index analyzer and search analyzer disagree (one stems, one does not), phrases stop matching in odd ways
+
+
+Quick rules
+===========
+    1. Phrase matching works on tokens and positions, never on the original words.
+    2. Both the doc and the query are analyzed with the field's analyzer, so compare the TOKENS of each.
+    3. Compare spacing (position differences), not absolute positions.
+    4. A removed stop word still takes a seat.
+    5. Stemming widens the match but lowers idf.
+
+
+Verified in
+===========
+    match_phrase_practical.txt   (index phrase_basics, queries a-f)

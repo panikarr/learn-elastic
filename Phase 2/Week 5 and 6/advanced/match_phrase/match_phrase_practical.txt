@@ -1,0 +1,157 @@
+🎯 Goal
+
+    Predict which docs a match_phrase query returns, by comparing query tokens and doc tokens (with positions),
+    on a standard field and on an english (stemming + stop words) field.
+
+
+Setup
+=====
+
+    DELETE phrase_basics
+
+    PUT phrase_basics
+    {
+      "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+      "mappings": {
+        "properties": {
+          "title": {
+            "type": "text",
+            "fields": { "en": { "type": "text", "analyzer": "english" } }
+          }
+        }
+      }
+    }
+
+    POST phrase_basics/_bulk?refresh=true
+    {"index":{"_id":1}}
+    {"title":"Running elastic search fast"}
+    {"index":{"_id":2}}
+    {"title":"run elastic search"}
+    {"index":{"_id":3}}
+    {"title":"elastic search running"}
+    {"index":{"_id":4}}
+    {"title":"Search elastic"}
+    {"index":{"_id":5}}
+    {"title":"learn the search"}
+
+
+Step 1: write the tokens of every doc, per field
+================================================
+
+    POST phrase_basics/_analyze
+    { "field": "title", "text": "Running elastic search fast" }
+
+    POST phrase_basics/_analyze
+    { "field": "title.en", "text": "Running elastic search fast" }
+
+    title (standard):
+        doc 1   running 0, elastic 1, search 2, fast 3
+        doc 2   run 0, elastic 1, search 2
+        doc 3   elastic 0, search 1, running 2
+        doc 4   search 0, elastic 1
+        doc 5   learn 0, the 1, search 2
+
+    title.en (english):
+        doc 1   run 0, elastic 1, search 2, fast 3
+        doc 2   run 0, elastic 1, search 2
+        doc 3   elastic 0, search 1, run 2
+        doc 4   search 0, elastic 1
+        doc 5   learn 0, [the removed], search 2
+        (the english stemmer may shorten "elastic"; same on both sides, so it does not matter)
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (1): I wrote "running" in docs 1 and 3 for the english field. The english field STEMS.
+    Always write the tokens of each field separately, then compare. title and title.en are different tokens.
+    ***********************************************************************************************************
+
+
+Step 2: write the tokens of each query, then compare the spacing
+================================================================
+
+    query                          tokens                       matching docs
+    -----------------------------  ---------------------------  -------------
+    a  title     "elastic search"  elastic 0, search 1          1, 2, 3
+    b  title     "run elastic"     run 0, elastic 1             2
+    c  title.en  "run elastic"     run 0, elastic 1             2, 1
+    d  title.en  "learn search"    learn 0, search 1            none
+    e  title.en  "learn the search" learn 0, search 2           5
+    f  title.en  "learn a search"  learn 0, search 2            5
+
+    My predictions: a, b, c, e correct. d: I said 5, wrong.
+
+
+Step 3: run them
+================
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title": "elastic search" } } }
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title": "run elastic" } } }
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title.en": "run elastic" } } }
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title.en": "learn search" } } }
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title.en": "learn the search" } } }
+
+    POST phrase_basics/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title.en": "learn a search" } } }
+
+    Results:
+        a   docs 2, 3 (0.3747 each), doc 1 (0.3297)
+        b   doc 2 (1.674)
+        c   doc 2 (0.803), doc 1 (0.703)
+        d   no hits
+        e   doc 5 (1.668)
+        f   doc 5 (1.668)      same as e: any stop word in that place gives the same tokens
+
+    Why:
+        a   doc 4 has the words in reverse order.
+            docs 2 and 3 tie: both exact, both 3 tokens. Doc 1 has 4 tokens, so the length penalty lowers it.
+        b   "title" does not stem. Only doc 2 has the token "run". "running" in docs 1 and 3 is a different token.
+        c   "title.en" stems. "running" becomes "run", so docs 1 and 2 both match. Doc 3 has run AFTER search.
+        d   ***************************************************************************************
+            WHERE I GOT STUCK (2): why no match when the analyzer removes stop words on both sides?
+            Doc 5:  learn 0, [the], search 2        Query "learn search":  learn 0, search 1
+            The doc had "the" and the query did not. A removed stop word still takes a seat,
+            so the doc has the gap and the query does not. Spacing 2 vs 1 -> no match.
+            ***************************************************************************************
+        e/f The query has a stop word in the same place, so its tokens are also learn 0, search 2.
+            "the" or "a" gives the same tokens, so the score is identical.
+
+
+Step 4: the scores (idf effect of stemming)
+===========================================
+
+    Query b scores 1.674 but query c only 0.803, even though c matches more docs.
+
+    b (title, N = 5 docs):
+        "run" is in 1 doc   idf = ln(1 + (5-1+0.5)/(1+0.5)) = ln 4    = 1.386
+        "elastic" is in 4   idf = ln(1 + (5-4+0.5)/(4+0.5)) = ln 1.33 = 0.288
+        doc 2 has average length (3), tf part = 1.0     -> 1.386 + 0.288 = 1.674   (matches the result)
+
+    c (title.en):
+        stemming makes "run" appear in 3 docs (1, 2, 3):   idf = ln(1 + 2.5/3.5) = 0.539
+        0.539 + 0.288 = 0.827; length of doc 2 is 3 and avgdl is 2.8 (doc 5 lost "the") -> tf part 0.97 -> 0.803  (matches)
+
+    ***********************************************************************************************************
+    Stemming widens the match, but the stemmed term is no longer rare, so the idf (and the score) drops.
+    ***********************************************************************************************************
+
+
+Method for predicting (use this next time)
+==========================================
+    1. For each field, write the doc tokens with positions (use _analyze).
+    2. For each query, write the query tokens with positions, using the SAME field.
+    3. Compare the spacing between positions, not the words.
+    4. A removed stop word leaves a gap in both the doc and the query.
+
+
+My predictions vs result
+========================
+    a, b, c, e    correct
+    d             I said doc 5, result is no hits (query had no stop word, doc had a gap)
