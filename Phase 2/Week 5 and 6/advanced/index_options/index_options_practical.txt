@@ -1,0 +1,166 @@
+🎯 Goal
+
+    See what each index_options value really stores, and what breaks without positions.
+
+
+1. Positions with _analyze
+==========================
+
+    POST _analyze
+    { "analyzer": "standard", "text": "Learn Elastic Search, not Kibana" }
+
+    Result:   learn 0, elastic 1, search 2, not 3, kibana 4
+    ***********************************************************************************
+    "not" is KEPT. The standard analyzer has no stop words by default.
+    (I suspected it would be removed: wrong.)
+    ***********************************************************************************
+
+    POST _analyze
+    { "tokenizer": "standard", "filter": ["lowercase", "stop"], "text": "learn the search and kibana" }
+
+    Result:   learn 0, search 2, kibana 4          (positions 1 and 3 stay empty)
+    ***********************************************************************************
+    A removed stop word leaves a GAP. The positions of the other tokens do not shift.
+    So the phrase "learn search" would need slop 1 on this text.
+    ***********************************************************************************
+
+    Each token also has start_offset / end_offset. In the second result "search" is at position 2 but characters 10-16.
+        position -> order of tokens (phrase queries)       offset -> characters (highlighting)
+
+
+2. _termvectors on a real doc
+=============================
+    Uses the phrase_lab index (setup in ../phrase_scoring_practical.txt). Doc 1 = "learn elastic kibana search".
+
+    GET phrase_lab/_termvectors/1
+    { "fields": ["title"], "positions": true, "offsets": false, "term_statistics": false, "field_statistics": false }
+
+    Result:   elastic 1, kibana 2, learn 0, search 3     (each term_freq 1)
+    Terms are listed in ALPHABETICAL order, not text order. The index is term -> positions, not the sentence.
+
+    _analyze        any text + analyzer you choose
+    _termvectors    one real doc + the field's mapped analyzer
+
+
+3. Setup: one text, four options
+================================
+
+    DELETE opts_lab
+
+    PUT opts_lab
+    {
+      "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+      "mappings": {
+        "properties": {
+          "f_docs":  { "type": "text", "index_options": "docs" },
+          "f_freqs": { "type": "text", "index_options": "freqs" },
+          "f_pos":   { "type": "text", "index_options": "positions" },
+          "f_off":   { "type": "text", "index_options": "offsets" }
+        }
+      }
+    }
+
+    POST opts_lab/_bulk?refresh=true
+    {"index":{"_id":1}}
+    {"f_docs":"elastic elastic kibana","f_freqs":"elastic elastic kibana","f_pos":"elastic elastic kibana","f_off":"elastic elastic kibana"}
+    {"index":{"_id":2}}
+    {"f_docs":"elastic learn kibana","f_freqs":"elastic learn kibana","f_pos":"elastic learn kibana","f_off":"elastic learn kibana"}
+
+    doc 1 has "elastic" twice (tf 2), doc 2 once (tf 1). Both are 3 tokens long.
+
+
+4. _termvectors does NOT show the difference in positions, only in the statistics
+==================================================================================
+
+    POST opts_lab/_termvectors/1
+    { "fields": ["f_docs"], "positions": true, "offsets": true, "term_statistics": true, "field_statistics": true }
+
+    f_docs result:     elastic  term_freq 2, ttf 2, positions [0, 1], offsets shown
+                       field_statistics: sum_ttf 5
+    f_freqs result:    elastic  term_freq 2, ttf 3, positions [0, 1], offsets shown
+                       field_statistics: sum_ttf 6
+
+    ***********************************************************************************
+    f_docs shows positions and offsets, but it never stored them: they are re-analyzed from _source.
+    The real index shows up in the statistics:
+        elastic ttf   f_docs 2   f_freqs 3     (doc 1 has it twice, doc 2 once: 3 is the real count)
+        sum_ttf       f_docs 5   f_freqs 6     (the field has 6 tokens)
+    f_docs counted "elastic" once per doc, so the count was NOT stored.
+    ***********************************************************************************
+
+
+5. match query and the score (explain)
+======================================
+
+    POST opts_lab/_search
+    { "explain": true, "_source": false, "query": { "match": { "f_docs": "elastic" } } }
+
+    POST opts_lab/_search
+    { "explain": true, "_source": false, "query": { "match": { "f_freqs": "elastic" } } }
+
+                       doc 1: freq   dl   avgdl   score        doc 2: freq   dl   avgdl   score
+        f_docs                1       2    2.5    0.1986               1       3    2.5    0.1685
+        f_freqs               2       3    3      0.2507               1       3    3      0.1823
+
+    idf = 0.1823 for both (N = 2 docs, n = 2: both docs contain "elastic", so the idf is small).
+    explain shows:  score = boost * idf * tf     boost = 2.2   (this is the (k+1) of the BM25 formula)
+                                                 tf = freq / (freq + k1 * (1 - b + b * dl / avgdl))
+
+    f_freqs, doc 1:   tf = 2 / (2 + 1.2 * 1)    = 0.625   -> 2.2 * 0.1823 * 0.625  = 0.2507
+    f_freqs, doc 2:   tf = 1 / (1 + 1.2 * 1)    = 0.4545  -> 2.2 * 0.1823 * 0.4545 = 0.1823
+    f_docs,  doc 1:   tf = 1 / (1 + 1.2 * 0.85) = 0.495   -> 2.2 * 0.1823 * 0.495  = 0.1986   (0.85 = 1 - 0.75 + 0.75 * 2/2.5)
+    f_docs,  doc 2:   tf = 1 / (1 + 1.2 * 1.15) = 0.420   -> 2.2 * 0.1823 * 0.420  = 0.1685   (1.15 = 1 - 0.75 + 0.75 * 3/2.5)
+
+    ***********************************************************************************
+    match works on f_docs. It does NOT fail. (I predicted it would fail: wrong.)
+    With "docs" the freq is always 1, so "elastic elastic" in doc 1 is not counted twice.
+    I also predicted a tie. Wrong: dl differs. doc 1 has 3 tokens but dl = 2 (unique terms only), doc 2 has dl = 3.
+    ***********************************************************************************
+
+
+6. match_phrase on all four fields
+==================================
+
+    POST opts_lab/_search
+    { "_source": false, "query": { "match_phrase": { "f_docs": "elastic kibana" } } }
+    POST opts_lab/_search
+    { "_source": false, "query": { "match_phrase": { "f_freqs": "elastic kibana" } } }
+    POST opts_lab/_search
+    { "_source": false, "query": { "match_phrase": { "f_pos": "elastic kibana" } } }
+    POST opts_lab/_search
+    { "_source": false, "query": { "match_phrase": { "f_off": "elastic kibana" } } }
+
+    f_docs     400  "field:[f_docs] was indexed without position data; cannot run PhraseQuery"
+    f_freqs    400  "field:[f_freqs] was indexed without position data; cannot run PhraseQuery"
+    f_pos      doc 1 only, _score 0.36464313
+    f_off      doc 1 only, _score 0.36464313
+
+    Only doc 1 has "elastic kibana" next to each other (positions 1 and 2).
+    The score of f_pos by hand: phrase idf = 0.1823 + 0.1823 = 0.3646, phrase tf = 1 / 2.2 (3 tokens, average length),
+    and the boost 2.2 cancels the 1/2.2 -> 0.3646.
+
+    f_pos and f_off give the same results: offsets only change highlighting, not searching.
+
+
+Summary
+=======
+
+    option       match works   tf in score   dl counts       match_phrase / slop
+    ----------   -----------   -----------   -------------   ----------------------
+    docs         yes           no (always 1) unique terms    ERROR 400
+    freqs        yes           yes           all tokens      ERROR 400
+    positions    yes           yes           all tokens      yes
+    offsets      yes           yes           all tokens      yes (same as positions)
+
+    _termvectors: positions and offsets are re-analyzed, trust only doc_freq, ttf, sum_ttf.
+
+
+My predictions vs result
+========================
+
+    match on f_docs        I said it fails                    -> it works, tf is just always 1
+    match on f_docs        Claude predicted the two docs tie  -> they do not, dl is the unique term count
+    match on freqs, pos, off   I said doc 1 first             -> correct
+    match_phrase           I said f_docs and f_freqs fail     -> correct
+    match_phrase           I said f_pos and f_off match doc 1 -> correct
+    standard analyzer      I suspected "not" is a stop word   -> kept, no stop words by default

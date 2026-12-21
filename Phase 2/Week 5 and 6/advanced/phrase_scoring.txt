@@ -1,0 +1,115 @@
+🧠 Key Question
+    "match" and "match_phrase" with the same text return different docs and different scores. Why?
+
+        Example query text: "elastic search"
+            doc A: "learn elastic search"
+            doc B: "learn elastic kibana search"
+            doc C: "learn search java"
+
+
+Positions
+=========
+    For every token, a text field stores WHERE it was in the field (0, 1, 2, ...), not only that it exists.
+
+        doc A:  learn=0  elastic=1  search=2
+        doc B:  learn=0  elastic=1  kibana=2  search=3
+
+    "match" does not use positions.
+    "match_phrase" cannot work without them.
+    (By default a text field keeps positions. If "index_options" is lowered to "docs" or "freqs", phrase queries stop working.)
+
+
+"match": OR of single terms
+===========================
+    The query text is split into terms. Each term is searched alone (default operator = or).
+    A doc matches if it has ANY of the terms.
+
+        doc A: elastic + search     matches
+        doc B: elastic + search     matches
+        doc C: search               matches
+
+    Score = the BM25 scores of every term the doc contains, ADDED.
+        More query terms found  ->  higher score.
+        It does not take only the best term.
+        Order and distance of the terms do not matter.
+
+    "operator": "and" would force all terms, but still ignores positions.
+
+
+"match_phrase": all terms, in order, next to each other
+=======================================================
+    A doc matches only if ALL terms are there, in the same order, at consecutive positions.
+
+        doc A: elastic=1, search=2        matches
+        doc B: elastic=1, search=3        no  (kibana is in between)
+        doc C: no "elastic"               no
+
+    It is one query for the whole phrase, not separate term queries.
+
+
+Slop
+====
+    slop = the maximum number of position moves allowed so the terms can still form the phrase.
+
+        slop 0 (default)    terms must be exactly next to each other
+        slop 1              one move allowed
+        slop 2              two moves allowed ...
+
+    doc B needs 1 move ("search" is one position late)  ->  matches from slop 1.
+
+    **********************************************************************
+    SLOP IS A MAXIMUM, NOT AN EXACT COUNT.
+    Doc A needs 0 moves, so it still matches with slop 1 or slop 2.
+    **********************************************************************
+
+    Reversed terms also cost moves (from ES docs, not run here):
+        swapping two neighbouring terms ("search elastic" for "elastic search") needs slop 2.
+
+
+How "match_phrase" is scored
+============================
+    The whole phrase is treated like ONE term:
+
+        idf of the phrase  =  idf(elastic) + idf(search)      (the term idfs are added)
+        tf of the phrase   =  phrase frequency
+
+    Phrase frequency:
+        exact match      ->  1  per occurrence
+        sloppy match     ->  1 / (1 + distance)     distance = the moves really needed
+
+            distance 0  ->  1
+            distance 1  ->  0.5
+            distance 2  ->  0.33
+
+    The phrase frequency goes into the normal BM25 formula (saturation + length penalty) as the tf.
+
+    **********************************************************************
+    Slop decides WHO matches.
+    The real distance decides the SCORE.
+    So slop 1 and slop 2 give the same score for a doc that is only 1 move away.
+    **********************************************************************
+
+
+"match" vs "match_phrase" at a glance
+=====================================
+
+                        match                           match_phrase
+    ----------------    ----------------------------    ----------------------------------
+    terms               any of them (or)                all of them
+    order / distance    ignored                         must be in order, within slop
+    uses positions      no                              yes
+    score               term scores added               one phrase score, tf = phrase frequency
+    closer terms        no effect on the score          higher score (frequency 1 / (1 + distance))
+    extra docs          docs with only some terms       none (stricter, fewer results)
+
+
+Why it matters
+==============
+    "match" is for general relevance: find docs that talk about the words.
+    "match_phrase" is for when the words must appear together ("new york", "elastic search"),
+    and closer together should rank higher.
+
+
+Verified in
+===========
+    phrase_scoring_practical.txt  (index phrase_lab: scores 1.414, 1.245, 0.778 reproduced by hand)

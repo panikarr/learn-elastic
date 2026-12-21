@@ -1,0 +1,161 @@
+🎯 Goal
+
+    Why does "match_phrase" give different results and different scores than "match"?
+    What are positions and slop?
+
+    Same query text for all: "elastic search"
+
+
+Setup (1 shard, so scores are not mixed up by per-shard idf)
+============================================================
+
+    DELETE phrase_lab
+
+    PUT phrase_lab
+    {
+      "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+      "mappings": { "properties": { "title": { "type": "text" } } }
+    }
+
+    POST phrase_lab/_bulk?refresh=true
+    {"index":{"_id":1}}
+    {"title":"learn elastic kibana search"}
+    {"index":{"_id":2}}
+    {"title":"learn elastic search"}
+    {"index":{"_id":3}}
+    {"title":"learn search java"}
+    {"index":{"_id":4}}
+    {"title":"learn java python"}
+    {"index":{"_id":5}}
+    {"title":"learn python"}
+
+
+Positions
+=========
+
+    The index stores the POSITION of every token, not only the token.
+    "match" ignores positions. "match_phrase" needs them.
+
+        doc 2:  learn=0  elastic=1  search=2
+        doc 1:  learn=0  elastic=1  kibana=2  search=3
+
+    In doc 1, "search" is 1 position later than the phrase needs.
+
+
+Numbers used for the hand calculation
+=====================================
+
+    N = 5 docs, field lengths = 4, 3, 3, 3, 2   ->  avgdl = 15 / 5 = 3
+    "elastic" is in 2 docs (1, 2)   ->  idf = ln(1 + (5-2+0.5)/(2+0.5)) = 0.875
+    "search"  is in 3 docs (1,2,3)  ->  idf = ln(1 + (5-3+0.5)/(3+0.5)) = 0.539
+    k = 1.2, b = 0.75
+
+
+1. "match" (default operator = or)
+=================================
+
+    POST phrase_lab/_search
+    { "_source": ["title"], "query": { "match": { "title": "elastic search" } } }
+
+    Result:
+        doc 2   1.4144652   learn elastic search
+        doc 1   1.2447295   learn elastic kibana search
+        doc 3   0.53899646  learn search java
+
+    ***********************************************************************************************
+    "match" = OR of single terms. Each term is scored on its own and the scores are ADDED.
+        doc 3 has only "search"          ->  0.539  (exactly the idf of "search")
+        doc 2 has "elastic" + "search"   ->  0.875 + 0.539 = 1.414
+    It does NOT pick the best term. A doc with more of the query terms scores higher.
+    ***********************************************************************************************
+
+    Why doc 2 is above doc 1 (both have both terms):
+        doc 1 is 4 tokens, doc 2 is 3 tokens -> doc 1 gets the length penalty.
+        length factor doc 2 = 1 - 0.75 + 0.75 * (3/3) = 1       -> tf part = 2.2 / (1 + 1.2 * 1)    = 1.00
+        length factor doc 1 = 1 - 0.75 + 0.75 * (4/3) = 1.25    -> tf part = 2.2 / (1 + 1.2 * 1.25) = 0.88
+        doc 2 = (0.875 + 0.539) * 1.00 = 1.414
+        doc 1 = (0.875 + 0.539) * 0.88 = 1.244      (matches the result above)
+
+
+2. "match_phrase"
+===============
+
+    POST phrase_lab/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title": "elastic search" } } }
+
+    Result:
+        doc 2   1.4144652   learn elastic search
+
+    ***********************************************************************************************
+    "match_phrase" is NOT an OR. All terms must be there, in order, at the next positions.
+        doc 3 is gone (no "elastic")
+        doc 1 is gone ("kibana" sits between them)
+    ***********************************************************************************************
+
+    Doc 2 scores 1.4144652, the same as in "match": the phrase appears once, at average length.
+
+
+3. "match_phrase" with slop 1
+============================
+
+    POST phrase_lab/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title": { "query": "elastic search", "slop": 1 } } } }
+
+    Result:
+        doc 2   1.4144652
+        doc 1   0.777956
+
+    Slop = how many positions the terms are allowed to be moved to still form the phrase.
+    Doc 1 needs 1 move ("search" is one position late), so it matches from slop 1.
+
+    ***********************************************************************************************
+    SLOP IS A MAXIMUM, NOT AN EXACT COUNT.
+    Doc 2 needs 0 moves and 0 <= 1, so it still matches. (I predicted only doc 1, which was wrong.)
+    ***********************************************************************************************
+
+    Why doc 1 is 0.778 here but was 1.245 in "match":
+        The phrase is scored as ONE unit, using a "phrase frequency" in place of tf:
+            exact match         -> frequency = 1
+            sloppy match        -> frequency = 1 / (1 + distance)      doc 1: 1 / (1 + 1) = 0.5
+        idf of the phrase = idf("elastic") + idf("search") = 1.414
+        tf part = 0.5 * 2.2 / (0.5 + 1.2 * 1.25) = 1.1 / 2.0 = 0.55
+        score   = 1.414 * 0.55 = 0.778        (matches the result above)
+
+
+4. "match_phrase" with slop 2
+===========================
+
+    POST phrase_lab/_search
+    { "_source": ["title"], "query": { "match_phrase": { "title": { "query": "elastic search", "slop": 2 } } } }
+
+    Result: same as slop 1 (doc 2 = 1.4144652, doc 1 = 0.777956)
+
+    ***********************************************************************************************
+    Slop only decides WHO matches. The score uses the REAL distance (1 in doc 1), not the slop value.
+    That is why slop 1 and slop 2 give identical scores.
+    ***********************************************************************************************
+
+
+Summary
+=======
+
+    query                          docs returned    score of doc 1
+    -----------------------------  ---------------  --------------
+    match                          2, 1, 3          1.245   (term scores added, length penalty)
+    match_phrase                   2                (not returned)
+    match_phrase, slop 1           2, 1             0.778   (phrase frequency 0.5)
+    match_phrase, slop 2           2, 1             0.778   (real distance is still 1)
+
+    match         -> OR of single terms, scores are ADDED, positions ignored
+    match_phrase  -> all terms, in order, next to each other (within slop), scored as one phrase
+    slop          -> maximum allowed distance, decides who matches, not the score
+    closer match  -> higher phrase frequency -> higher score
+
+
+My predictions vs result
+========================
+
+    match, order            I said 1, 2, 3        -> it is 2, 1, 3 (doc 1 is longer, length penalty)
+    match_phrase            I said 2              -> correct
+    slop 1                  I said 1 only         -> it is 2 and 1 (slop is a maximum)
+    slop 2                  I said none           -> it is 2 and 1 (same as slop 1)

@@ -1,0 +1,110 @@
+🧠 Key Question
+    A text field is not stored as "term -> list of docs" only.
+    What else can the index store for each term, and what stops working when it is not stored?
+
+
+What the index stores per term
+==============================
+    "index_options" is a mapping setting on a text field. It decides how much is stored for each term in each doc.
+
+        index_options    what is stored for a term in a doc                     what it allows
+        ---------------  ----------------------------------------------------   -------------------------------------------
+        docs             only: this doc contains the term                       match / term (yes or no), no tf
+        freqs            + how many times (term frequency)                      BM25 scoring with tf
+        positions        + the position of every occurrence                     phrase queries, slop   <- DEFAULT for text
+        offsets          + start and end character of every occurrence          faster highlighting
+
+    Each level contains the one before it:   docs  <  freqs  <  positions  <  offsets
+
+    One posting entry, simplified (doc 1 = "elastic elastic kibana"):
+
+        docs        elastic -> doc 1
+        freqs       elastic -> doc 1, freq 2
+        positions   elastic -> doc 1, freq 2, positions [0, 1]
+        offsets     elastic -> doc 1, freq 2, positions [0, 1], offsets [0-7, 8-15]
+
+
+What stops working
+==================
+    **********************************************************************************
+    docs only       no tf  -> scoring cannot tell 1 occurrence from 5 (tf is treated as 1)
+                    no positions -> phrase queries ERROR
+    freqs           tf works, but no positions -> phrase queries ERROR
+    positions       everything except offset-based highlighting
+    offsets         same as positions for searching, only highlighting gets faster
+    **********************************************************************************
+
+    match / term queries work with every option. Only the SCORE changes (with docs).
+    match_phrase / slop need positions. Without them the query fails with:
+        "field:[f_docs] was indexed without position data; cannot run PhraseQuery"   (HTTP 400)
+
+
+Field length and "docs" (edge case)
+===================================
+    BM25 also needs the field length (dl). It is stored separately (norms), but how it is counted depends on the option:
+
+        freqs / positions / offsets    dl = number of tokens                    "elastic elastic kibana" -> 3
+        docs                           dl = number of UNIQUE terms              "elastic elastic kibana" -> 2
+
+    (I believe this is how Lucene counts length for docs-only fields. The explain output below fits it, but I did not
+    find it in the docs.)
+    So with "docs", repeating a word does not help the score, but it still makes the field count as shorter.
+
+
+Positions: what gets a position (recap)
+=======================================
+    The analyzer gives every token a position, in order: 0, 1, 2 ...
+
+        - punctuation takes no position           "Learn Elastic Search, not Kibana" -> learn 0, elastic 1, search 2, not 3, kibana 4
+        - uppercase does not matter               lowercase filter changes the token, not its position
+        - the standard analyzer does NOT remove stop words by default ("not" was kept)
+        - a removed stop word LEAVES A GAP        "learn the search and kibana" with a stop filter -> learn 0, search 2, kibana 4
+        - stemming does not move positions        running -> run, same position
+        - synonyms can share a position           (from ES docs, see synonym_graph notes)
+        - array values are far apart              position_increment_gap = 100 by default, so "b c" does not match ["a b", "c d"]
+
+    position vs offset:
+        position = the token's index in the sequence (0, 1, 2 ...)    used by phrase queries
+        offset   = character range in the original text               used by highlighting
+
+
+Checking what was really stored (edge case)
+===========================================
+    _analyze      analyzes any text you type with the analyzer you name. Nothing to do with the index.
+    _termvectors  takes one real doc and one field.
+
+    **********************************************************************************
+    _termvectors re-analyzes _source on the fly (the mapping option "term_vector" is "no" by default).
+    So its term_freq, positions and offsets are NOT proof of what the field stored.
+    Only the statistics come from the real index: doc_freq, ttf, sum_ttf.
+        ttf    = total occurrences of the term in the whole index
+        sum_ttf = total tokens in the field across all docs
+    **********************************************************************************
+
+    docs field:     ttf = number of docs (counts are lost)
+    freqs field:    ttf = real total count
+
+
+Cost and trade-offs
+===================
+    Each option stores more than the one before it, so it costs more disk and indexing time.
+    Positions are the big cost: every occurrence of every term stores its own position number.
+    Pick the cheapest option that still does what you need:
+
+        field used in phrase queries / slop                          -> positions (default)
+        field searched with match and ranked by score,
+            but never used in phrase queries                         -> freqs  (keeps tf for BM25, skips positions)
+        field only filtered / matched, score does not matter         -> docs   (smallest)
+    (From ES docs, not run: index_options cannot be changed on an existing field, you need to reindex.)
+    (From ES docs, not run: keyword fields default to docs.)
+
+
+Why it matters
+==============
+    A phrase query that works in dev can fail on another index if the field was mapped with docs or freqs.
+    A field that is "docs" will not rank a doc higher for repeating the term.
+
+
+Verified in
+===========
+    index_options_practical.txt   (index opts_lab, all four options compared with queries and explain)
