@@ -1,0 +1,234 @@
+🧠 Key Question
+    How much can the words of a phrase be moved apart (or swapped) and still match, and how do I calculate it?
+
+        Example query text: "quick fox"
+            doc: "quick brown big fox"
+
+
+The idea in one line
+====================
+    slop = the MOST word-moves you allow.   distance = the moves a doc NEEDS.   A doc matches when  distance <= slop.
+
+    Think of it as a budget and a bill:
+        distance = the bill (what this doc costs, fixed by the doc and the query)
+        slop     = your budget (what you chose in the query)
+        The doc is let in when the bill is not more than the budget.
+
+    Slop is a MAXIMUM, not an exact number. A bigger slop never loses a match.
+    (slop 0 is the default = exact phrase, side by side.)
+
+
+The method: offsets  (write the three rows, every time)
+=======================================================
+    1. Write the query positions:           0, 1, 2 ...
+    2. Write the doc positions of the same words.
+    3. offset = doc position - query position      (for each word)
+    4. distance = biggest offset - smallest offset
+    5. match if  distance <= slop
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (1): I used the raw doc positions as the offsets and forgot to subtract the query position.
+    That gave the wrong distance (query "fox quick" on doc "big quick brown fox": I used fox 3, quick 1 -> 2,
+    but the real offsets are 3 and 0 -> 3), so doc 5 wrongly matched at slop 2.
+
+    Always write three rows:   doc position / query position / offset.   Never do the subtraction in your head.
+    ***********************************************************************************************************
+
+
+Worked examples: two words
+==========================
+    query "quick fox"  ->  quick 0, fox 1
+
+    doc                       doc positions          offsets (doc - query)     distance
+    ------------------------  ---------------------  ------------------------  --------
+    quick fox                 quick 0, fox 1         0 - 0 = 0,   1 - 1 = 0       0
+    quick brown fox           quick 0, fox 2         0 - 0 = 0,   2 - 1 = 1       1
+    big quick brown fox       quick 1, fox 3         1 - 0 = 1,   3 - 1 = 2       1
+    quick brown big fox       quick 0, fox 3         0 - 0 = 0,   3 - 1 = 2       2
+    fox quick   (reversed)    quick 1, fox 0         1 - 0 = 1,   0 - 1 = -1      2
+
+    Notice "big quick brown fox": the word "big" is BEFORE the phrase, so BOTH offsets move up by 1 and
+    the difference stays 1. Words before the phrase are free. Only words BETWEEN the terms cost.
+
+
+How the distance compares with slop  (the match table)
+======================================================
+    Same query "quick fox". A tick means the doc matches at that slop.
+
+    doc                       distance   slop 0   slop 1   slop 2   slop 3
+    ------------------------  --------   ------   ------   ------   ------
+    1  quick fox                 0         yes      yes      yes      yes
+    2  quick brown fox           1         no       yes      yes      yes
+    5  big quick brown fox       1         no       yes      yes      yes
+    3  quick brown big fox       2         no       no       yes      yes
+    4  fox quick                 2         no       no       yes      yes
+
+    Read it row by row: a doc turns "yes" at slop = its distance, and stays "yes" for every bigger slop.
+    (slop 0, 1, 2 were run: queries a, b, c. slop 3 is the same as 2 for these docs, derived, not run.)
+
+    Reversed query "fox quick"  ->  fox 0, quick 1
+
+    doc                       distance   slop 0   slop 1   slop 2   slop 3   slop 4
+    ------------------------  --------   ------   ------   ------   ------   ------
+    4  fox quick                 0         yes      yes      yes      yes      yes
+    1  quick fox                 2         no       no       yes      yes      yes
+    2  quick brown fox           3         no       no       no       yes      yes
+    5  big quick brown fox       3         no       no       no       yes      yes
+    3  quick brown big fox       4         no       no       no       no       yes
+
+    (slop 1 and 2 were run: queries d and e. slop 3 and 4 are derived from the same rule, not run.)
+
+
+Reversed words
+==============
+    Swapping two neighbours costs 2, not 1 (both words cross each other).
+
+        query "fox quick" on doc "quick fox":   quick 0, fox 1 in the doc;  fox 0, quick 1 in the query
+            fox:   1 - 0 = 1
+            quick: 0 - 1 = -1                   distance = 1 - (-1) = 2
+
+    Rule of thumb:
+        reversed distance = 2 + (number of words BETWEEN the two terms)
+
+        quick fox            0 between  -> 2
+        quick brown fox      1 between  -> 3
+        quick brown big fox  2 between  -> 4
+        big quick brown fox  1 between  -> 3    ("big" is before the pair, it does not count)
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (2): I let doc 5 "big quick brown fox" in at slop 2 for the query "fox quick".
+    I treated "extra word" as free. Only words BEFORE the whole phrase are free.
+    "brown" sits BETWEEN quick and fox, so it adds 1 to the swap cost of 2 -> distance 3.
+    ***********************************************************************************************************
+
+
+Three-word phrases
+==================
+    query "learn elastic search"  ->  learn 0, elastic 1, search 2
+
+    doc                              doc positions              offsets        distance
+    -------------------------------  -------------------------  -------------  --------
+    learn elastic search             0, 1, 2                    0, 0, 0           0
+    learn elastic fast search        0, 1, 3                    0, 0, 1           1
+    learn fast elastic search        0, 2, 3                    0, 1, 1           1
+    learn very elastic fast search   0, 2, 4                    0, 1, 2           2
+    search elastic learn  (reversed) learn 2, elastic 1, search 0   2, 0, -2      4
+
+    Gaps add up across the phrase: distance = how far apart the biggest and the smallest offset are.
+    A fully reversed three-word phrase costs 4.
+
+    doc                              distance   slop 0   slop 1   slop 2   slop 4
+    -------------------------------  --------   ------   ------   ------   ------
+    learn elastic search                0        yes      yes      yes      yes
+    learn elastic fast search           1        no       yes      yes      yes
+    learn fast elastic search           1        no       yes      yes      yes
+    learn very elastic fast search      2        no       no       yes      yes
+    search elastic learn                4        no       no       no       yes
+
+    (slop 1, 2, 4 were run: queries g, h, i.)
+
+
+Slop and stop word gaps
+=======================
+    A removed stop word still takes a seat (see ../match_phrase/match_phrase.txt). That seat costs 1.
+
+        doc (english field) "learn the search"   -> learn 0, search 2
+        query "learn search"                     -> learn 0, search 1
+        offsets: 0 - 0 = 0,  2 - 1 = 1           distance = 1
+
+        slop 0 -> no match      slop 1 -> MATCH     (both run)
+
+    So slop is the fix for a gap you did not expect.
+
+
+Repeated words
+==============
+    The query "fox fox" has TWO SEATS: fox at query position 0 and fox at query position 1.
+    Each seat needs its OWN fox in the doc. One word cannot sit in two seats.
+
+    doc               fox positions   distance      slop 0   slop 1   slop 50
+    ----------------  --------------  ------------  ------   ------   -------
+    fox fox           0, 1            0               yes      yes      yes
+    fox quick fox     0, 2            1               no       yes      yes
+    fox               0               (no 2nd fox)    no       no       no
+    fox jumps         0               (no 2nd fox)    no       no       no   (array doc, one fox)
+
+    No slop can create a missing word. Slop only allows extra distance between words that exist.
+    (all run: slop 0, 1 and 50)
+
+
+Arrays
+======
+    Each value of an array is analyzed on its own. Between two values the position counter jumps by
+    position_increment_gap (default 100), on top of the normal +1 step.
+
+        ["quick brown", "fox jumps"]       quick 0, brown 1,  fox 102, jumps 103
+                                                         (1 + 1 normal step + 100 gap = 102)
+
+    One line:  first word of the next value = last position of the previous value + 101.
+
+    query "brown fox"  ->  brown 0, fox 1
+        brown: 1 - 0 = 1,   fox: 102 - 1 = 101        distance = 100
+
+        slop 0 to 99  -> no match        slop 100 and more -> match      (run)
+
+    Two words from different values are always at least distance 100 apart (neighbours across the boundary).
+    A slop below 100 can never cross values. That is on purpose: it stops "end of one name + start of the next".
+
+    The score of such a match is tiny (0.041 in the lab): freq = 1 / (1 + 100). Matching and ranking are separate.
+
+    ***********************************************************************************************************
+    CORRECTION: I first explained the gap as "+100" (second value starts at 101), which gives distance 99.
+    The real positions from _termvectors show fox at 102, so the gap is +100 ON TOP of the normal +1.
+    The score (0.04114) also fits distance 100, not 99. Trust the data, and check positions with _termvectors.
+    ***********************************************************************************************************
+
+
+Slop and scoring
+================
+    Slop decides WHO MATCHES.  The real distance decides the SCORE.
+
+        sloppy freq = 1 / (1 + distance)        (exact match: distance 0 -> freq 1)
+
+    Proof from the lab: the same doc has the SAME score at slop 1, 2 and 50.
+        "quick fox" scored 0.5585 at slop 0, 1 and 2.   "fox fox" doc scored the same at slop 1 and 50.
+
+    Distance is not the only thing in the score. Shorter docs score higher (length normalisation):
+        doc 4 "fox quick" (distance 2, 2 words)             0.2868
+        doc 5 "big quick brown fox" (distance 1, 4 words)   0.2653    <- closer, but longer, so lower
+
+    A bigger slop lets more docs in. It does NOT make the old ones score lower or higher.
+
+
+Compare with other options
+==========================
+    match_phrase slop 0      exact order, side by side.
+    match_phrase slop N      order mostly kept, up to N moves; reversed costs 2 (+ words between).
+    match (operator and)     all words, ANY order, ANY distance (positions ignored). Covered in the next part.
+
+
+Mistakes to avoid (from the lab)
+================================
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (3): a surprising result is often a typo in the request, not a theory problem.
+        - query e came back identical to query c: I had pasted "quick fox" again instead of "fox quick".
+        - "learn search" returned nothing at slop 1: I had typed "lean search".
+    Read the request body back before you doubt the theory.
+    ***********************************************************************************************************
+
+
+Quick rules
+===========
+    1. Write doc position, query position, offset for each word. Distance = biggest offset - smallest offset.
+    2. A doc matches when distance <= slop. A bigger slop never loses a match.
+    3. Words BEFORE the phrase are free. Words BETWEEN the terms cost 1 each.
+    4. Swapping two neighbours costs 2. Reversed distance = 2 + words between.
+    5. A removed stop word costs 1 (it takes a seat).
+    6. Arrays: the next value starts at last position + 101, so crossing values needs slop >= 100.
+    7. Repeated words need that many occurrences in the doc, whatever the slop.
+    8. Slop changes who matches, never the score. The score uses the real distance.
+
+
+Verified in
+===========
+    slop_practical.txt   (indexes slop_lab and slop_lab2)

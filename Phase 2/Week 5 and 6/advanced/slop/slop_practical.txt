@@ -1,0 +1,272 @@
+🎯 Goal
+
+    Calculate the distance of a doc by hand (offsets), compare it with the slop in the query,
+    and predict which docs match. Then check reversed words, three-word phrases, stop word gaps,
+    repeated words, arrays and the score.
+
+
+Setup 1: slop_lab  (two words, reversed, stop word gap)
+=======================================================
+
+    DELETE slop_lab
+
+    PUT slop_lab
+    {
+      "mappings": {
+        "properties": {
+          "title": {
+            "type": "text",
+            "fields": { "en": { "type": "text", "analyzer": "english" } }
+          }
+        }
+      }
+    }
+
+    POST slop_lab/_bulk?refresh=true
+    {"index":{"_id":1}}
+    {"title":"quick fox"}
+    {"index":{"_id":2}}
+    {"title":"quick brown fox"}
+    {"index":{"_id":3}}
+    {"title":"quick brown big fox"}
+    {"index":{"_id":4}}
+    {"title":"fox quick"}
+    {"index":{"_id":5}}
+    {"title":"big quick brown fox"}
+    {"index":{"_id":6}}
+    {"title":"learn the search"}
+
+
+Step 1: write the positions and the offsets BEFORE running
+==========================================================
+
+    query "quick fox"  ->  quick 0, fox 1
+
+    doc 1  quick 0, fox 1             offsets 0, 0         distance 0
+    doc 2  quick 0, fox 2             offsets 0, 1         distance 1
+    doc 3  quick 0, fox 3             offsets 0, 2         distance 2
+    doc 4  fox 0, quick 1             offsets quick 1-0 = 1,  fox 0-1 = -1     distance 2
+    doc 5  big 0, quick 1, fox 3      offsets quick 1-0 = 1,  fox 3-1 = 2      distance 1
+
+    query "fox quick"  ->  fox 0, quick 1
+
+    doc 4  fox 0, quick 1             offsets 0, 0         distance 0
+    doc 1  quick 0, fox 1             offsets fox 1-0 = 1,  quick 0-1 = -1     distance 2
+    doc 2  quick 0, fox 2             offsets fox 2-0 = 2,  quick 0-1 = -1     distance 3
+    doc 5  quick 1, fox 3             offsets fox 3-0 = 3,  quick 1-1 = 0      distance 3
+    doc 3  quick 0, fox 3             offsets fox 3-0 = 3,  quick 0-1 = -1     distance 4
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK: for doc 5 I used the doc positions as the offsets (fox 3, quick 1 -> 2) and forgot to
+    subtract the query position. The right offsets are 3 and 0 -> distance 3, so it does NOT match at slop 2.
+    I also forgot that "brown" sits BETWEEN quick and fox, so it adds 1 to the swap cost of 2.
+    Write three rows every time: doc position / query position / offset.
+    ***********************************************************************************************************
+
+
+Step 2: the queries
+===================
+
+    POST slop_lab/_search
+    { "query": { "match_phrase": { "title": { "query": "quick fox", "slop": 0 } } } }
+
+    (same shape for the others, change the query text, the field or the slop)
+
+    query                                     my prediction        actual               result
+    ----------------------------------------  -------------------  -------------------  ------
+    a  title     "quick fox"  slop 0          1                    1                    right
+    b  title     "quick fox"  slop 1          1, 2, 5              1, 2, 5              right
+    c  title     "quick fox"  slop 2          1, 2, 3, 4, 5        1, 2, 4, 5, 3        right
+    d  title     "fox quick"  slop 1          4                    4                    right
+    e  title     "fox quick"  slop 2          1, 4, 5              1, 4                 WRONG (doc 5)
+    f  title.en  "learn search" slop 0, then 1   none, then 6      none, then 6         right
+
+    My score: 5 of 6. The one miss (e, doc 5) was the offset subtraction slip above.
+
+    ***********************************************************************************************************
+    WHERE I GOT STUCK (typos): two of my first runs were wrong requests, not wrong theory.
+        - the output for e was exactly the output of c (the same scores): I had pasted "quick fox" slop 2 again.
+          The tell: doc 4 "fox quick" scored 0.2868 (its score as a reversed match), when an exact match
+          "fox quick" would score 0.5585.
+        - f gave no hits at slop 1: I had typed "lean search" instead of "learn search".
+    When a result looks odd, read the request body back first.
+    ***********************************************************************************************************
+
+
+Results with scores
+===================
+
+    c  "quick fox" slop 2        doc 1   0.5584806     distance 0
+                                 doc 2   0.31209207    distance 1
+                                 doc 4   0.28678733    distance 2   (reversed)
+                                 doc 5   0.26527828    distance 1
+                                 doc 3   0.19292963    distance 2
+
+    e  "fox quick" slop 2        doc 4   0.5584806     distance 0   (exact now)
+                                 doc 1   0.28678733    distance 2   (reversed)
+
+    f  title.en "learn search" slop 1     doc 6   2.361174
+
+
+What the scores teach
+=====================
+
+    1. Slop does not change the score of a doc that already matched.
+         doc 1 scored 0.5584806 at slop 0, 1 and 2.   doc 2 scored 0.31209207 at slop 1 and 2.
+
+    2. The score follows the real distance:  freq = 1 / (1 + distance).
+         distance 0 -> 1      distance 1 -> 0.5      distance 2 -> 0.333
+
+    3. Distance is not everything. Doc 4 (distance 2, 2 words) beats doc 5 (distance 1, 4 words):
+         0.2868 vs 0.2653. A shorter doc gets a bigger length boost, and here it is enough to beat a
+         closer-but-longer doc.
+
+    4. A reversed pair is not punished extra. It scores like any other distance 2 doc.
+         doc 1 as a reversed match for "fox quick" scored 0.28678733, the same as doc 4 as a reversed
+         match for "quick fox". Same distance 2, same length 2, same score.
+
+    Hand check of the numbers (slop_lab, N = 6 docs, avgdl = 18/6 = 3, k1 = 1.2, b = 0.75, boost 2.2):
+        quick and fox are each in 5 docs:  idf = ln(1 + (6 - 5 + 0.5)/(5 + 0.5)) = 0.2412
+        phrase idf = 0.2412 + 0.2412 = 0.4824
+        doc 1:  freq 1,   dl 2:  norm = 1.2 x (0.25 + 0.75 x 2/3) = 0.9    tf = 1/1.9 = 0.526
+                score = 0.4824 x 0.526 x 2.2 = 0.5585      <- matches 0.5584806
+        doc 2:  freq 0.5, dl 3:  norm = 1.2                                tf = 0.5/1.7 = 0.294
+                score = 0.4824 x 0.294 x 2.2 = 0.3121      <- matches 0.31209207
+        doc 4 (distance 2): freq 0.333, dl 2: tf = 0.333/(0.333 + 0.9) = 0.270 -> 0.2868   <- matches
+
+    f (stop word gap): doc 6 on title.en has dl 2 (the removed word does not count), avgdl 17/6 = 2.83,
+        learn and search are each in 1 doc: idf = ln(1 + 5.5/1.5) = 1.540, phrase idf 3.081,
+        distance 1 -> freq 0.5, norm 0.935, tf = 0.348,   3.081 x 0.348 x 2.2 = 2.361   <- matches 2.361174
+
+
+Setup 2: slop_lab2  (three words, repeated words, arrays)
+=========================================================
+
+    DELETE slop_lab2
+
+    PUT slop_lab2
+    {
+      "mappings": { "properties": { "title": { "type": "text" } } }
+    }
+
+    POST slop_lab2/_bulk?refresh=true
+    {"index":{"_id":1}}
+    {"title":"learn elastic search"}
+    {"index":{"_id":2}}
+    {"title":"learn elastic fast search"}
+    {"index":{"_id":3}}
+    {"title":"learn very elastic fast search"}
+    {"index":{"_id":4}}
+    {"title":"learn fast elastic search"}
+    {"index":{"_id":5}}
+    {"title":"search elastic learn"}
+    {"index":{"_id":6}}
+    {"title":"fox"}
+    {"index":{"_id":7}}
+    {"title":"fox fox"}
+    {"index":{"_id":8}}
+    {"title":"fox quick fox"}
+    {"index":{"_id":9}}
+    {"title":["quick brown","fox jumps"]}
+
+
+Three words: query "learn elastic search"  (learn 0, elastic 1, search 2)
+==========================================================================
+
+    doc 1  0, 1, 2          offsets 0, 0, 0        distance 0
+    doc 2  0, 1, 3          offsets 0, 0, 1        distance 1
+    doc 3  0, 2, 4          offsets 0, 1, 2        distance 2
+    doc 4  0, 2, 3          offsets 0, 1, 1        distance 1
+    doc 5  learn 2, elastic 1, search 0     offsets 2, 0, -2      distance 4
+
+    query                                  my prediction     actual
+    -------------------------------------  ----------------  ----------------------
+    g  "learn elastic search"  slop 1      1, 2, 4           1, 2, 4                right
+    h  "learn elastic search"  slop 2      1, 2, 3, 4        1, 2, 4, 3             right
+    i  "learn elastic search"  slop 4      1, 2, 3, 4, 5     1, 2, 4, 3, 5          right
+
+    Scores:    doc 1  1.8455803  (distance 0)
+               doc 2  1.0290108  (distance 1, 4 words)     doc 4  1.0290108  (distance 1, 4 words)   <- tie
+               doc 3  0.6479387  (distance 2, 5 words)
+               doc 5  0.5898247  (distance 4, 3 words)
+
+    Notes:
+        - docs 2 and 4 tie: same distance and same length. The order of the words inside the gap does not matter.
+        - doc 5 (distance 4) scores 0.590, close to doc 3 (distance 2) at 0.648: doc 5 is shorter, which
+          almost cancels its distance penalty. The same length effect as before.
+        - the scores of docs 1 to 4 do not change between slop 1, 2 and 4.
+        - hand check (N = 9, avgdl 29/9 = 3.22, idf 0.598 per term): doc 1 gives 1.845, doc 2 gives 1.029,
+          doc 5 gives 0.590, all matching.
+
+
+Repeated words: query "fox fox"  (fox 0, fox 1)
+==================================================
+
+    Two seats. Each seat needs its own fox in the doc.
+
+    doc 6  fox            only one fox         -> never matches
+    doc 7  fox fox        positions 0, 1       offsets 0, 0      distance 0
+    doc 8  fox quick fox  positions 0, 2       offsets 0, 1      distance 1
+    doc 9  fox jumps      (second array value) only one fox      -> never matches
+
+    query                  my prediction    actual         result
+    ---------------------  ---------------  -------------  ------
+    "fox fox"  slop 0      7                7              right
+    "fox fox"  slop 1      7, 8             7, 8           right
+    "fox fox"  slop 50     (did not know)   7, 8           doc 6 does NOT match even at 50
+
+    Scores: doc 7 1.8903447 (distance 0), doc 8 1.0725219 (distance 1). Identical at slop 1 and 50.
+
+    Learning: slop can allow more distance, it cannot create a missing word. Slop 50 returned exactly
+    the same result as slop 1.
+
+
+Arrays: query "brown fox" on doc 9  ["quick brown", "fox jumps"]
+=================================================================
+
+    GET slop_lab2/_termvectors/9?fields=title        (positions as indexed)
+
+        quick  0
+        brown  1
+        fox    102       <- jumps by 101: the normal +1 step plus position_increment_gap of 100
+        jumps  103
+
+    query "brown fox"  (brown 0, fox 1)
+        brown: 1 - 0 = 1
+        fox:   102 - 1 = 101
+        distance = 101 - 1 = 100
+
+    slop 0 to 99   -> no hits
+    slop 100 and above -> doc 9, score 0.04114294
+
+    The score tells the distance as well:
+        phrase idf = 1.897 (brown, 1 doc) + 0.7985 (fox, 4 docs) = 2.696
+        freq = 1/101 = 0.0099, dl 4, avgdl 3.22 -> tf = 0.0099/(0.0099 + 1.417) = 0.00694
+        score = 2.696 x 0.00694 x 2.2 = 0.04114       <- matches 0.04114294
+        (distance 99 would give 0.04155, which does not match)
+
+    ***********************************************************************************************************
+    WHERE I GOT CONFUSED: I thought "+100" meant the next value starts at last position + 100 (101).
+    The real position is 102. Each new word moves +1, and the first word of the next array value moves
+    +1 AND the +100 gap.  So  last position + 101.
+    My own first explanation (from memory of the docs) had it off by one. _termvectors and the score
+    both showed 102 / distance 100. Check the positions in _termvectors, do not guess.
+    ***********************************************************************************************************
+
+    Positions start at 0 for the first word of the field. Only differences matter, so a word can be at a
+    different position in different docs (quick is 0 in doc 1 and 1 in doc 5).
+
+
+Checklist: how to predict a slop query
+======================================
+    1. Write the tokens of the query on the field (stemming, stop words) with their positions.
+    2. Write the tokens of each doc on the same field, with positions (array: +101 at each boundary).
+    3. For every query word: doc position, query position, offset = doc - query.
+    4. distance = biggest offset - smallest offset.
+    5. matches when distance <= slop.
+    6. Order: distance 0 first, then by distance, but a short doc can beat a closer long doc.
+
+
+Not covered here (next)
+=======================
+    match with operator "and" versus match_phrase, and match_phrase_prefix.

@@ -4,7 +4,9 @@ A running record of what was studied, in order, with the note files and the key 
 
 **How each topic is studied:** 1) theory in detail, 2) practical (predict first, then run), 3) write notes as a theory file plus a practical file in the same folder.
 
-Last updated: 21 Dec 2026.
+To find a note file by topic (with links), see [TOPIC-INDEX.md](TOPIC-INDEX.md).
+
+Last updated: 22 Dec 2026.
 
 ---
 
@@ -38,8 +40,8 @@ The first pass at scoring came too early, so S1 is being redone in order:
 | Part | What | State |
 |---|---|---|
 | 1 | Positions, `index_options`, `_analyze`, `_termvectors` | Done, notes written |
-| 2 | `match_phrase` basics: case, stemming (standard vs `english`), stopword gaps on query and doc | Setup and theory given. Predictions a–e on index `phrase_basics` pending |
-| 3 | Slop combinations: 0 to 3, reversed terms (needs slop 2, unrun), three-word phrases with gaps, repeated terms, array gap of 100 | Not started |
+| 2 | `match_phrase` basics: case, stemming (standard vs `english`), stopword gaps on query and doc | Done, notes in `advanced/match_phrase/` (pushed). Predictions 5 of 6 (query d: a removed stopword still takes a seat) |
+| 3 | Slop: offsets and distance, reversed terms, three-word phrases, stopword gaps, repeated terms, array gap | Done, notes in `advanced/slop/` (written, not pushed yet). Predictions: 5 of 6 on `slop_lab` (the miss was forgetting to subtract the query position), all right on `slop_lab2`. Only `fox quick` at slop 3 and 4 are derived, not run |
 | 4 | Variations: `match` with `operator: and` vs `match_phrase`, `match_phrase_prefix` | Not started |
 | 5 | Scoring | Done early, see `phrase_scoring*` |
 
@@ -74,11 +76,14 @@ Weeks 7–8 multi-field ranking and boosting, Weeks 9–10 advanced ranking cont
 - Why `happy` still matches after stemming: the query is stemmed too.
 - The BM25 formula shape: rarity x saturating tf x length penalty.
 - Slop is a maximum. `match` adds term scores, it does not pick the best one.
+- Slop: distance = biggest offset - smallest offset, where offset = doc position - query position. Reversed = 2 + words between. Words before the phrase are free.
+- Array values: the next value starts at last position + 101, so crossing needs slop >= 100.
 
 ## Notes where a claim is not verified yet
 
 - `index_options` cannot change on an existing field, and `keyword` fields default to `docs` (from ES docs).
 - The `docs` field length counts unique terms (the numbers fit, the mechanism is from memory of Lucene).
-- Reversed terms need slop 2 (from ES docs).
+- Now verified (22 Dec): reversed neighbours need slop 2 (+1 for each word between), `fox fox` needs two foxes at any slop, and an array boundary needs slop 100 (positions 1 -> 102 in `_termvectors`).
+- Still derived, not run: `fox quick` on `slop_lab` at slop 3 and 4.
 - `Filter_Caching_And_Perf.txt` still lists items to verify: `must` vs `filter` caching, deletes and merges, the request cache, a second entry for another range.
 - Open TODOs in `nested_scoring_practical.txt` (the `sum`/`avg`/`min` runs and the extra doc) and `nested_sort.txt` (the Gladiator sort with and without filter, the `_first` variant).
